@@ -766,6 +766,102 @@ body {
 </style>
 </head>
 <body>
+<!-- ACCESO CON CÓDIGO DE CLASE (sesiones Sergio Arboleda, 3-4 dic 2026) -->
+<style>
+#cc-gate{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(15,20,30,.92);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+#cc-gate .cc-card{background:#fff;color:#1d2330;border-radius:14px;padding:32px 28px;width:min(92vw,400px);box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center}
+#cc-gate .cc-tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#6b7280;margin-bottom:10px}
+#cc-gate h2{margin:0 0 8px;font-size:22px}
+#cc-gate p{margin:0 0 18px;font-size:15px;line-height:1.45;color:#4b5563}
+#cc-gate input{width:100%;box-sizing:border-box;font-size:18px;padding:12px 14px;border:1.5px solid #c9ced8;border-radius:10px;text-align:center;letter-spacing:.08em;text-transform:uppercase}
+#cc-gate button{margin-top:14px;width:100%;font-size:16px;font-weight:600;padding:12px;border:0;border-radius:10px;background:#1f4fd1;color:#fff;cursor:pointer}
+#cc-gate .cc-err{min-height:20px;margin-top:10px;font-size:14px;color:#b42318}
+</style>
+<script>
+(function(){
+  // Ventana de uso (hora de Madrid): jueves 3 dic 2026 08:00 a viernes 4 dic 2026 14:00
+  var START = Date.parse('2026-12-03T07:00:00Z');
+  var END   = Date.parse('2026-12-04T13:00:00Z');
+  // Huella SHA-256 del código de clase (el código no aparece en la página)
+  var HASH  = 'd2d2f74a394b34a362ea206f9ce9599e9b81641555fa8c39a35c6c04084d63cc';
+  var KEY   = 'simulab_cc_' + HASH.slice(0, 12);
+
+  function enVentana(){ var n = Date.now(); return n >= START && n < END; }
+  var ok = false;
+  try { ok = localStorage.getItem(KEY) === '1'; } catch (e) {}
+
+  // Sin código válido, o fuera de la ventana, el simulador no llama a la IA
+  var fetchOriginal = window.fetch ? window.fetch.bind(window) : null;
+  if (fetchOriginal) {
+    window.fetch = function(recurso, opciones){
+      var url = String((recurso && recurso.url) || recurso || '');
+      if (url.indexOf('workers.dev') !== -1 && (!ok || !enVentana())) {
+        return Promise.reject(new Error('Acceso cerrado: falta el código de clase o la sesión ha terminado.'));
+      }
+      return fetchOriginal(recurso, opciones);
+    };
+  }
+
+  function sha256(texto){
+    var datos = new TextEncoder().encode(texto);
+    return crypto.subtle.digest('SHA-256', datos).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+
+  function mostrar(){
+    if (ok && enVentana()) return;
+    var ahora = Date.now();
+    var g = document.createElement('div');
+    g.id = 'cc-gate';
+    if (ahora < START) {
+      g.innerHTML = '<div class="cc-card"><div class="cc-tag">Universidad de Salamanca · SimulabAI</div>'
+        + '<h2>Todavía no está abierto</h2><p>Este simulador se abre el jueves 3 de diciembre a las 8:00.</p></div>';
+    } else if (ahora >= END) {
+      g.innerHTML = '<div class="cc-card"><div class="cc-tag">Universidad de Salamanca · SimulabAI</div>'
+        + '<h2>Sesión terminada</h2><p>Este simulador estuvo disponible para las sesiones del 3 y 4 de diciembre.</p></div>';
+    } else {
+      g.innerHTML = '<div class="cc-card"><div class="cc-tag">Universidad de Salamanca · SimulabAI</div>'
+        + '<h2>Código de clase</h2><p>Escribe el código que te ha dado el profesor.</p>'
+        + '<input id="cc-in" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código de clase">'
+        + '<button id="cc-btn" type="button">Entrar</button><div class="cc-err" id="cc-err" role="alert"></div></div>';
+    }
+    document.body.appendChild(g);
+    var inp = document.getElementById('cc-in');
+    if (!inp) return;
+    var btn = document.getElementById('cc-btn');
+    var err = document.getElementById('cc-err');
+    function probar(){
+      var v = (inp.value || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (!v) { err.textContent = 'Escribe el código.'; return; }
+      sha256(v).then(function(h){
+        if (h === HASH && enVentana()) {
+          ok = true;
+          try { localStorage.setItem(KEY, '1'); } catch (e) {}
+          g.remove();
+        } else {
+          err.textContent = 'Código incorrecto.';
+          inp.select();
+        }
+      });
+    }
+    btn.addEventListener('click', probar);
+    inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') probar(); });
+    setTimeout(function(){ inp.focus(); }, 50);
+  }
+
+  if (document.body) mostrar();
+  else document.addEventListener('DOMContentLoaded', mostrar);
+
+  // Si la sesión termina con la página abierta, se cierra sola
+  setInterval(function(){
+    if (Date.now() >= END && !document.getElementById('cc-gate')) { ok = false; mostrar(); }
+  }, 60000);
+})();
+</script>
+<!-- FIN ACCESO CON CÓDIGO DE CLASE -->
+
+
 
 <div id="app">
   <!-- INTRO -->
