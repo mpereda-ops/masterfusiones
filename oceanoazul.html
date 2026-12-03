@@ -966,19 +966,19 @@ function renderizarFase(fase) {
         <div class="instruction-card">
           <div class="instruction-card-title">◆ Enviar Resultados</div>
           <div class="instruction-card-text">
-            Introduce tu email para recibir un resumen completo de tu exploración de océano azul.
+            Guarda tu exploración: ábrela en tu correo, descárgala o cópiala.
           </div>
         </div>
         
         <div class="input-group">
-          <div class="input-label">Tu email</div>
+          <div class="input-label">Tu email (opcional)</div>
           <input type="email" id="input-email" class="input-field" placeholder="tu@email.com" />
         </div>
         
         <div id="success-email" class="success-card hidden"></div>
         <div id="error-email" class="error-card hidden"></div>
         
-        <button class="btn-action" onclick="enviarPorEmail()">Enviar Resultados por Email →</button>
+        <button class="btn-action" onclick="enviarPorEmail()">Guardar / enviar mis resultados →</button>
         <button class="btn-secondary" onclick="reiniciarSimulador()">Nueva Búsqueda</button>
       </div>
     `;
@@ -1100,10 +1100,6 @@ Para cada: qué valida, cómo ejecutar, coste, tiempo, métrica, éxito/fracaso.
 // ENVIAR POR EMAIL
 async function enviarPorEmail() {
   const email = document.getElementById('input-email').value.trim();
-  if (!email || !email.includes('@')) {
-    alert('Por favor, introduce un email válido');
-    return;
-  }
 
   const contenido = `
 OCÉANO AZUL - RESULTADOS
@@ -1125,28 +1121,71 @@ SimulabAI | Universidad de Salamanca
 Prof. Jorge Matías-Pereda
   `.trim();
 
+  document.getElementById('error-email').classList.add('hidden');
+  mostrarOpcionesGuardar(contenido, `Océano Azul: ${state.industria}`, email, 'success-email',
+    'OceanoAzul_' + String(state.industria || 'resultados').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_') + '.txt');
+}
+
+// GUARDAR RESULTADOS (sin servicios externos): correo propio, descarga y copia
+function mostrarOpcionesGuardar(contenido, asunto, email, contenedorId, nombreArchivo) {
+  window.__guardar = { contenido: contenido, asunto: asunto, email: email || '', nombreArchivo: nombreArchivo };
+  const cont = document.getElementById(contenedorId);
+  if (!cont) return;
+  cont.innerHTML = `
+    <div style="text-align:left;margin-top:16px;padding:18px;border:1.5px solid #c9ced8;border-radius:12px;background:#fff;color:#1d2330;">
+      <div style="font-weight:700;margin-bottom:10px;">Guarda tu trabajo:</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <button type="button" onclick="guardarCorreo()" style="padding:10px 14px;border-radius:8px;border:0;background:#1f4fd1;color:#fff;font-weight:600;cursor:pointer;">✉️ Abrir en mi correo</button>
+        <button type="button" onclick="guardarDescargar()" style="padding:10px 14px;border-radius:8px;border:0;background:#0f766e;color:#fff;font-weight:600;cursor:pointer;">⬇️ Descargar archivo</button>
+        <button type="button" onclick="guardarCopiar()" style="padding:10px 14px;border-radius:8px;border:1.5px solid #1f4fd1;background:#fff;color:#1f4fd1;font-weight:600;cursor:pointer;">📋 Copiar todo</button>
+      </div>
+      <div id="guardar-aviso" style="min-height:20px;font-size:14px;color:#0f766e;margin-bottom:8px;"></div>
+      <textarea id="guardar-texto" readonly style="width:100%;box-sizing:border-box;height:180px;font-family:monospace;font-size:12px;padding:10px;border-radius:8px;border:1px solid #d5d9e0;color:#1d2330;background:#f7f8fa;"></textarea>
+      <div style="font-size:13px;color:#555;margin-top:8px;">«Abrir en mi correo» prepara un correo en tu aplicación de correo: solo tienes que pulsar Enviar. Si el texto es muy largo, el correo lleva un resumen; el trabajo completo está en «Descargar archivo» o «Copiar todo».</div>
+    </div>`;
+  document.getElementById('guardar-texto').value = contenido;
+  cont.classList.remove('hidden');
+  cont.style.display = 'block';
+}
+
+function guardarAviso(t) { const a = document.getElementById('guardar-aviso'); if (a) a.textContent = t; }
+
+function guardarCorreo() {
+  const g = window.__guardar || {};
+  const max = 1500;
+  let cuerpo = g.contenido || '';
+  if (cuerpo.length > max) {
+    cuerpo = cuerpo.slice(0, max) + '\n\n[...] Texto recortado. El trabajo completo está en el archivo descargado o en «Copiar todo».';
+  }
+  const url = 'mailto:' + encodeURIComponent(g.email || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(g.asunto || '') + '&body=' + encodeURIComponent(cuerpo);
+  window.location.href = url;
+  guardarAviso('Se ha abierto tu aplicación de correo. Si no se abre, usa «Descargar archivo» o «Copiar todo».');
+}
+
+function guardarDescargar() {
+  const g = window.__guardar || {};
   try {
-    // FormSubmit.co - servicio gratuito de envío de emails
-    const formData = new FormData();
-    formData.append('email', email);
-    formData.append('asunto', `Océano Azul: ${state.industria}`);
-    formData.append('mensaje', contenido);
+    const blob = new Blob([g.contenido || ''], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = g.nombreArchivo || 'mi_trabajo.txt';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    guardarAviso('Archivo descargado: ' + (g.nombreArchivo || 'mi_trabajo.txt'));
+  } catch (e) {
+    guardarAviso('No se ha podido descargar. Usa «Copiar todo».');
+  }
+}
 
-    const response = await fetch('https://formsubmit.co/ajax/' + email, {
-      method: 'POST',
-      body: formData
-    });
-
-    if (response.ok) {
-      document.getElementById('success-email').textContent = '✅ Email enviado exitosamente. Revisa tu bandeja de entrada.';
-      document.getElementById('success-email').classList.remove('hidden');
-      document.getElementById('input-email').disabled = true;
-    } else {
-      throw new Error('Error al enviar');
-    }
-  } catch (error) {
-    document.getElementById('error-email').textContent = `Error al enviar email. Copia manualmente los resultados arriba.`;
-    document.getElementById('error-email').classList.remove('hidden');
+function guardarCopiar() {
+  const g = window.__guardar || {};
+  const ta = document.getElementById('guardar-texto');
+  const ok = function () { guardarAviso('Copiado. Pégalo en un correo o en un documento.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(g.contenido || '').then(ok, function () { ta.select(); document.execCommand('copy'); ok(); });
+  } else {
+    ta.select(); document.execCommand('copy'); ok();
   }
 }
 

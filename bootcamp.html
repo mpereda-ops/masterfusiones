@@ -2017,24 +2017,20 @@ function mostrarResultadosFinales(feedback) {
       <div style="margin-top: 40px; text-align: center;">
         <h3 style="margin-bottom: 20px;">¿Quieres guardar tu proyecto?</h3>
         <div class="input-group" style="max-width: 500px; margin: 0 auto;">
-          <label class="input-label">Tu email:</label>
+          <label class="input-label">Tu email (opcional):</label>
           <input type="email" id="final-email" class="input-field" placeholder="tu@email.com">
         </div>
-        <button class="btn-primary" onclick="enviarProyecto()">Enviar Proyecto Completo por Email</button>
+        <button class="btn-primary" onclick="enviarProyecto()">Guardar / enviar mi proyecto</button>
         <button class="btn-secondary" onclick="location.reload()">Nuevo Bootcamp</button>
       </div>
 
-      <div id="email-success" class="hidden" style="margin-top: 20px; text-align: center; color: var(--green); font-weight: 700;"></div>
+      <div id="email-success" class="hidden" style="margin-top: 20px;"></div>
     </div>
   `;
 }
 
 async function enviarProyecto() {
   const email = document.getElementById('final-email').value.trim();
-  if (!email || !email.includes('@')) {
-    alert('Introduce un email válido');
-    return;
-  }
 
   const contenido = `
 DESIGN THINKING BOOTCAMP - PROYECTO COMPLETO
@@ -2118,24 +2114,71 @@ Prof. Jorge Matías-Pereda
 Powered by Claude Haiku 4.5
   `.trim();
 
+  const reto = (CASES[state.case] && CASES[state.case].name) || 'Reto';
+  mostrarOpcionesGuardar(contenido, `Design Thinking Bootcamp: ${reto}`, email, 'email-success',
+    'DesignThinking_' + reto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_') + '.txt');
+}
+
+// GUARDAR RESULTADOS (sin servicios externos): correo propio, descarga y copia
+function mostrarOpcionesGuardar(contenido, asunto, email, contenedorId, nombreArchivo) {
+  window.__guardar = { contenido: contenido, asunto: asunto, email: email || '', nombreArchivo: nombreArchivo };
+  const cont = document.getElementById(contenedorId);
+  if (!cont) return;
+  cont.innerHTML = `
+    <div style="text-align:left;margin-top:16px;padding:18px;border:1.5px solid #c9ced8;border-radius:12px;background:#fff;color:#1d2330;">
+      <div style="font-weight:700;margin-bottom:10px;">Guarda tu trabajo:</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <button type="button" onclick="guardarCorreo()" style="padding:10px 14px;border-radius:8px;border:0;background:#1f4fd1;color:#fff;font-weight:600;cursor:pointer;">✉️ Abrir en mi correo</button>
+        <button type="button" onclick="guardarDescargar()" style="padding:10px 14px;border-radius:8px;border:0;background:#0f766e;color:#fff;font-weight:600;cursor:pointer;">⬇️ Descargar archivo</button>
+        <button type="button" onclick="guardarCopiar()" style="padding:10px 14px;border-radius:8px;border:1.5px solid #1f4fd1;background:#fff;color:#1f4fd1;font-weight:600;cursor:pointer;">📋 Copiar todo</button>
+      </div>
+      <div id="guardar-aviso" style="min-height:20px;font-size:14px;color:#0f766e;margin-bottom:8px;"></div>
+      <textarea id="guardar-texto" readonly style="width:100%;box-sizing:border-box;height:180px;font-family:monospace;font-size:12px;padding:10px;border-radius:8px;border:1px solid #d5d9e0;color:#1d2330;background:#f7f8fa;"></textarea>
+      <div style="font-size:13px;color:#555;margin-top:8px;">«Abrir en mi correo» prepara un correo en tu aplicación de correo: solo tienes que pulsar Enviar. Si el texto es muy largo, el correo lleva un resumen; el trabajo completo está en «Descargar archivo» o «Copiar todo».</div>
+    </div>`;
+  document.getElementById('guardar-texto').value = contenido;
+  cont.classList.remove('hidden');
+  cont.style.display = 'block';
+}
+
+function guardarAviso(t) { const a = document.getElementById('guardar-aviso'); if (a) a.textContent = t; }
+
+function guardarCorreo() {
+  const g = window.__guardar || {};
+  const max = 1500;
+  let cuerpo = g.contenido || '';
+  if (cuerpo.length > max) {
+    cuerpo = cuerpo.slice(0, max) + '\n\n[...] Texto recortado. El trabajo completo está en el archivo descargado o en «Copiar todo».';
+  }
+  const url = 'mailto:' + encodeURIComponent(g.email || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(g.asunto || '') + '&body=' + encodeURIComponent(cuerpo);
+  window.location.href = url;
+  guardarAviso('Se ha abierto tu aplicación de correo. Si no se abre, usa «Descargar archivo» o «Copiar todo».');
+}
+
+function guardarDescargar() {
+  const g = window.__guardar || {};
   try {
-    const formData = new FormData();
-    formData.append('email', email);
-    formData.append('asunto', `Design Thinking Bootcamp: ${CASES[state.case].name}`);
-    formData.append('mensaje', contenido);
+    const blob = new Blob([g.contenido || ''], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = g.nombreArchivo || 'mi_trabajo.txt';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    guardarAviso('Archivo descargado: ' + (g.nombreArchivo || 'mi_trabajo.txt'));
+  } catch (e) {
+    guardarAviso('No se ha podido descargar. Usa «Copiar todo».');
+  }
+}
 
-    const response = await fetch('https://formsubmit.co/ajax/' + email, {
-      method: 'POST',
-      body: formData
-    });
-
-    if (response.ok) {
-      document.getElementById('email-success').textContent = '✅ Proyecto enviado. Revisa tu email.';
-      document.getElementById('email-success').classList.remove('hidden');
-      document.getElementById('final-email').disabled = true;
-    }
-  } catch (error) {
-    alert('Error al enviar. Copia manualmente el contenido.');
+function guardarCopiar() {
+  const g = window.__guardar || {};
+  const ta = document.getElementById('guardar-texto');
+  const ok = function () { guardarAviso('Copiado. Pégalo en un correo o en un documento.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(g.contenido || '').then(ok, function () { ta.select(); document.execCommand('copy'); ok(); });
+  } else {
+    ta.select(); document.execCommand('copy'); ok();
   }
 }
 
