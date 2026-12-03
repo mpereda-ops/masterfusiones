@@ -1389,7 +1389,7 @@ HMW QUESTIONS:
     state.data.povStatement = pov;
     
     // Extraer puntuación
-    const scoreMatch = result.match(/PUNTUACIÓN:\s*(\d+)/);
+    const scoreMatch = result.match(/PUNTUACI[ÓO]N\W*(\d+)/i);
     const score = scoreMatch ? parseInt(scoreMatch[1]) : 50;
     
     const badgeClass = score >= 75 ? 'score-high' : score >= 50 ? 'score-medium' : 'score-low';
@@ -1405,21 +1405,10 @@ HMW QUESTIONS:
     // Mostrar sección HMW
     document.getElementById('hmw-section').style.display = 'block';
     
-    // Extraer HMW questions del resultado
-    const hmwMatch = result.match(/HMW QUESTIONS:(.*)/s);
-    if (hmwMatch) {
-      const hmwText = hmwMatch[1];
-      const hmws = hmwText.split('\n').filter(line => line.trim().match(/^\d+\./)).map(line => line.replace(/^\d+\.\s*/, '').trim());
-      
-      document.getElementById('hmw-container').innerHTML = hmws.map((hmw, i) => `
-        <div class="idea-card" onclick="toggleHMW(${i})">
-          <div class="idea-vote">○</div>
-          <strong>HMW ${i + 1}:</strong><br>${hmw}
-        </div>
-      `).join('');
-      
-      state.data.hmwQuestions = hmws;
-    }
+    // Extraer HMW questions del resultado (tolerante al formato de la IA)
+    state.data.hmwQuestions = extraerHMW(result);
+    state.data.selectedHMW = [];
+    pintarHMW();
     
     document.getElementById('btn-fase2').disabled = false;
     hideThinking('thinking-2');
@@ -1427,6 +1416,53 @@ HMW QUESTIONS:
     hideThinking('thinking-2');
     alert('Error: ' + error.message);
   }
+}
+
+function extraerHMW(result) {
+  const limpiar = l => l.replace(/^[\s>#*_\-•·]*(\d+\s*[\.\)\-:]\s*)?/, '').replace(/[*_`#]+/g, '').replace(/^HMW\s*\d*\s*[:\-]\s*/i, '').trim();
+  const lineas = String(result || '').split('\n');
+  // 1) Cualquier línea que sea una pregunta "Cómo podríamos..." o "How might we..."
+  let hmws = lineas.map(limpiar).filter(l => /^¿?\s*(c[oó]mo\s+podr[ií]amos|how\s+might\s+we)/i.test(l));
+  // 2) Si no hay, las líneas numeradas que siguen a la palabra HMW
+  if (hmws.length === 0) {
+    const i = lineas.findIndex(l => /HMW|how\s+might/i.test(l));
+    if (i >= 0) {
+      hmws = lineas.slice(i + 1).filter(l => /^[\s*_]*\d+\s*[\.\)]/.test(l)).map(limpiar);
+    }
+  }
+  return [...new Set(hmws.filter(h => h.length > 8))].slice(0, 8);
+}
+
+function pintarHMW() {
+  const lista = state.data.hmwQuestions || [];
+  const sel = state.data.selectedHMW || [];
+  const cont = document.getElementById('hmw-container');
+  if (!cont) return;
+  const tarjetas = lista.map((hmw, i) => `
+        <div class="idea-card${sel.includes(i) ? ' selected' : ''}" onclick="toggleHMW(${i})">
+          <div class="idea-vote">${sel.includes(i) ? '●' : '○'}</div>
+          <strong>HMW ${i + 1}:</strong><br>${hmw}
+        </div>`).join('');
+  const aviso = lista.length === 0
+    ? '<p style="margin-bottom:12px;color:var(--gray-dark);">La IA no ha devuelto preguntas en el formato esperado. Escribe tú al menos una pregunta "¿Cómo podríamos...?" o vuelve a pulsar «Validar POV con IA».</p>'
+    : '';
+  cont.innerHTML = aviso + tarjetas + `
+        <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <input id="hmw-propia" class="input-field" style="flex:1;min-width:240px;" placeholder="Escribe tu propia pregunta: ¿Cómo podríamos...?">
+          <button class="btn-secondary" type="button" onclick="anadirHMW()">+ Añadir mi pregunta</button>
+        </div>`;
+}
+
+function anadirHMW() {
+  const inp = document.getElementById('hmw-propia');
+  const v = (inp && inp.value || '').trim();
+  if (!v) { alert('Escribe tu pregunta HMW'); return; }
+  state.data.hmwQuestions = (state.data.hmwQuestions || []).concat([v]);
+  const nuevo = state.data.hmwQuestions.length - 1;
+  state.data.selectedHMW = state.data.selectedHMW || [];
+  if (state.data.selectedHMW.length < 3) state.data.selectedHMW.push(nuevo);
+  pintarHMW();
+  document.getElementById('btn-fase2').disabled = false;
 }
 
 function toggleHMW(index) {
@@ -1918,11 +1954,11 @@ FEEDBACK FINAL:
     const result = await llamarClaude(prompt);
     
     // Extraer scores
-    const empathyMatch = result.match(/EMPATHY:\s*(\d+)/);
-    const creativityMatch = result.match(/CREATIVITY:\s*(\d+)/);
-    const viabilityMatch = result.match(/VIABILITY:\s*(\d+)/);
-    const prototypeMatch = result.match(/PROTOTYPE:\s*(\d+)/);
-    const overallMatch = result.match(/OVERALL:\s*(\d+)/);
+    const empathyMatch = result.match(/EMPATHY\W*(\d+)/i);
+    const creativityMatch = result.match(/CREATIVITY\W*(\d+)/i);
+    const viabilityMatch = result.match(/VIABILITY\W*(\d+)/i);
+    const prototypeMatch = result.match(/PROTOTYPE\W*(\d+)/i);
+    const overallMatch = result.match(/OVERALL\W*(\d+)/i);
     
     state.scores = {
       empathy: empathyMatch ? parseInt(empathyMatch[1]) : 0,
